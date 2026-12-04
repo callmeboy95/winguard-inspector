@@ -5,11 +5,16 @@ from PySide6.QtGui import QColor, QPainter, QPalette
 from PySide6.QtWidgets import QApplication, QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
 from src.security.safety_engine import RiskLevel
+from src.security.startup_auditor import StartupRisk
 
 RISK_COLORS = {
     RiskLevel.SAFE: ("#D9F5E8", "#146246"),
     RiskLevel.CAUTION: ("#FBEACA", "#77490D"),
     RiskLevel.CRITICAL: ("#FCE2E4", "#962E39"),
+    StartupRisk.SAFE: ("#D9F5E8", "#146246"),
+    StartupRisk.IMPORTANT: ("#FBEACA", "#77490D"),
+    StartupRisk.CRITICAL: ("#FCE2E4", "#962E39"),
+    StartupRisk.SUSPICIOUS: ("#F4E5FF", "#633990"),
 }
 
 
@@ -48,7 +53,8 @@ def apply_theme(app: QApplication, dark: bool) -> None:
         QPushButton#primary {{ background: #2459C9; color: #FFFFFF; font-weight: 650; padding: 7px 18px; }}
         QPushButton#primary:hover:enabled {{ background: #326CDD; }}
         QPushButton#primary:disabled {{ background: {hover}; color: {muted}; }}
-        QTreeView, QPlainTextEdit, QListWidget {{ border: 1px solid {border}; border-radius: 6px; }}
+        QTreeView, QTableWidget, QPlainTextEdit, QListWidget {{ border: 1px solid {border}; border-radius: 6px; }}
+        QListWidget::item {{ padding: 8px; }}
         QTreeView::item {{ min-height: 29px; }}
         QHeaderView::section {{ background: {background}; color: {muted}; padding: 8px; border: 0; }}
         QSplitter::handle {{ background: transparent; }}

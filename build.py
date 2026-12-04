@@ -22,6 +22,7 @@ def main() -> int:
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed",
         "--name", name, "--paths", str(project),
         "--add-data", "rules/windows_protected_paths.json:rules",
+        "--add-data", "rules/windows_startup_rules.json:rules",
         "src/ui/__main__.py",
     ]
     if args.uac_admin:

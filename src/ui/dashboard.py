@@ -3,18 +3,16 @@
 from __future__ import annotations
 
 import os
-import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from threading import Event
 
 import win32api
-from PySide6.QtCore import QModelIndex, Qt, QThread, Signal, Slot
+from PySide6.QtCore import QModelIndex, Qt, Slot
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout,
     QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
-    QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSplitter, QTreeView, QVBoxLayout,
+    QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSplitter, QStackedWidget, QTreeView, QVBoxLayout,
     QWidget,
 )
 
@@ -22,34 +20,10 @@ from src.core.maintenance import recycle_folder
 from src.core.quarantine import QuarantineVault
 from src.core.scanner import attribute_labels, format_size, scan
 from src.security.safety_engine import RiskLevel, assess
-from src.security.startup_inventory import startup_inventory
+from src.ui.job import Job
 from src.ui.scan_view import FILTERS, FolderModel, FolderNode, ScanView
+from src.ui.startup_view import StartupCenter
 from src.ui.theme import RiskBadge, apply_theme
-
-
-class Job(QThread):
-    progress = Signal(int, int)
-    phase = Signal(str)
-    completed = Signal(object)
-    failed = Signal(str)
-
-    def __init__(self, work: Callable[[Job], object], parent: QWidget) -> None:
-        super().__init__(parent)
-        self.work = work
-        self.cancelled = Event()
-        self.last_update = 0.0
-
-    def report(self, done: int, total: int) -> None:
-        now = time.monotonic()
-        if now - self.last_update >= 0.08 or done == total:
-            self.last_update = now
-            self.progress.emit(done, total)
-
-    def run(self) -> None:
-        try:
-            self.completed.emit(self.work(self))
-        except Exception as error:
-            self.failed.emit(str(error) or type(error).__name__)
 
 
 def _label(text: str, name: str) -> QLabel:
@@ -62,8 +36,8 @@ class Dashboard(QMainWindow):
     def __init__(self, initial_path: str = "") -> None:
         super().__init__()
         self.setWindowTitle("WinGuard Inspector")
-        self.resize(1370, 820)
-        self.setMinimumSize(850, 560)
+        self.resize(1480, 820)
+        self.setMinimumSize(980, 560)
         self.vault = QuarantineVault()
         self.view: ScanView | None = None
         self.job: Job | None = None
@@ -71,7 +45,6 @@ class Dashboard(QMainWindow):
         self.close_pending = False
 
         body = QWidget()
-        self.setCentralWidget(body)
         layout = QVBoxLayout(body)
         layout.setContentsMargins(23, 18, 23, 14)
         layout.setSpacing(12)
@@ -85,9 +58,6 @@ class Dashboard(QMainWindow):
         self.vault_button = QPushButton("Karantina")
         self.vault_button.clicked.connect(self._open_vault)
         heading.addWidget(self.vault_button)
-        self.startup_button = QPushButton("Startup")
-        self.startup_button.clicked.connect(self._startup)
-        heading.addWidget(self.startup_button)
         layout.addLayout(heading)
 
         location = QHBoxLayout()
@@ -207,7 +177,36 @@ class Dashboard(QMainWindow):
         self.status = _label("Pilih drive atau folder untuk memulai.", "status")
         layout.addWidget(self.status)
         self.path_edit.textChanged.connect(self._refresh_controls)
+        self._setup_navigation(body)
         self._refresh_controls()
+
+    def _setup_navigation(self, disk_page: QWidget) -> None:
+        container = QWidget()
+        self.setCentralWidget(container)
+        layout = QHBoxLayout(container)
+        layout.setContentsMargins(9, 9, 9, 9)
+        layout.setSpacing(10)
+        self.navigation = QListWidget()
+        self.navigation.setAccessibleName("Navigasi modul WinGuard")
+        self.navigation.setFixedWidth(194)
+        self.navigation.addItems(("Disk & Folder Inspector", "Startup & Service Auditor", "Backup & Restore Center"))
+        layout.addWidget(self.navigation)
+        self.startup = StartupCenter(self, lambda: self.view.result if self.view else None)
+        self.pages = QStackedWidget()
+        for page in (disk_page, self.startup.audit_page, self.startup.backup_page):
+            self.pages.addWidget(page)
+        layout.addWidget(self.pages, 1)
+        self.navigation.currentRowChanged.connect(self.select_page)
+        self.navigation.setCurrentRow(0)
+
+    @Slot(int)
+    def select_page(self, page: int) -> None:
+        if self.navigation.currentRow() != page:
+            self.navigation.setCurrentRow(page)
+            return
+        self.pages.setCurrentIndex(page)
+        if page == 2:
+            self.startup.refresh_backups()
 
     @Slot(bool)
     def _toggle_theme(self, light: bool) -> None:
@@ -356,7 +355,7 @@ class Dashboard(QMainWindow):
     @Slot()
     def _refresh_controls(self) -> None:
         busy = self.job is not None
-        for widget in (self.drives, self.path_edit, self.browse, self.scan_mode, self.vault_button, self.startup_button):
+        for widget in (self.drives, self.path_edit, self.browse, self.scan_mode, self.vault_button):
             widget.setEnabled(not busy)
         self.scan_button.setEnabled(not busy and bool(self.path_edit.text().strip()))
         self.cancel.setVisible(busy and self.job_kind == "scan")
@@ -395,25 +394,6 @@ class Dashboard(QMainWindow):
             return
         action = self.vault.move if quarantine else recycle_folder
         self._start("move", f"Memeriksa ulang sebelum memindahkan ke {destination}…", lambda _: action(stats))
-
-    @Slot()
-    def _startup(self) -> None:
-        self._start("startup", "Membaca entri Startup Windows…", lambda _: startup_inventory())
-
-    def _show_startup(self, report: str) -> None:
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Startup Windows")
-        dialog.resize(780, 490)
-        layout = QVBoxLayout(dialog)
-        layout.addWidget(_label("Entri Startup dan Registry Run", "section"))
-        details = QPlainTextEdit(report)
-        details.setAccessibleName("Daftar entri Startup Windows")
-        details.setReadOnly(True)
-        layout.addWidget(details)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        dialog.exec()
 
     @Slot()
     def _open_vault(self) -> None:
@@ -463,9 +443,6 @@ class Dashboard(QMainWindow):
                 self._set_view(result)
                 label = "Pemeriksaan lengkap selesai" if result.assessed else "Inventaris cepat selesai"
                 self.status.setText(f"{label} · {len(result.result.issues):,} entri dilewati")
-        elif self.job_kind == "startup":
-            self.status.setText("Inventaris Startup selesai.")
-            self._show_startup(result)
         else:
             self._set_view(None)
             self.status.setText("Folder dipindahkan. Pindai ulang untuk memperbarui hasil."
@@ -496,7 +473,10 @@ class Dashboard(QMainWindow):
             self._refresh_controls()
 
     def closeEvent(self, event) -> None:
-        if self.job:
+        if self.startup.job:
+            event.ignore()
+            self.startup.active_status.setText("Tunggu hingga operasi startup selesai.")
+        elif self.job:
             event.ignore()
             if self.job_kind == "scan":
                 self.close_pending = True

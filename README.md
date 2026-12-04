@@ -53,7 +53,3 @@ GUI dan CLI melaporkan executable tersembunyi, ekstensi ganda seperti `dokumen.p
 .\.venv\Scripts\python.exe build.py
 Get-FileHash -Algorithm SHA256 .\dist\WinGuard-Inspector.exe
 ```
-
-PyInstaller membuat `dist\WinGuard-Inspector.exe` dan file checksum. Build standar memakai UAC `asInvoker`. Untuk satu sesi yang membutuhkan akses tambahan, pilih **Run as administrator** di Explorer. Gunakan `build.py --uac-admin` hanya untuk membuat varian terpisah dengan permintaan UAC saat startup. [Manifest aplikasi Windows di PyInstaller](https://pyinstaller.org/en/stable/spec-files.html#windows)
-
-Kode WinGuard Inspector memakai [lisensi MIT](LICENSE). Dependensi pihak ketiga mengikuti lisensinya masing-masing.

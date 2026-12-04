@@ -6,6 +6,12 @@ from PySide6.QtWidgets import QApplication, QStyle, QStyledItemDelegate, QStyleO
 
 from src.security.safety_engine import RiskLevel
 
+RISK_COLORS = {
+    RiskLevel.SAFE: ("#D9F5E8", "#146246"),
+    RiskLevel.CAUTION: ("#FBEACA", "#77490D"),
+    RiskLevel.CRITICAL: ("#FCE2E4", "#962E39"),
+}
+
 
 def apply_theme(app: QApplication, dark: bool) -> None:
     background, panel, text, muted, border, hover = (
@@ -56,18 +62,13 @@ class RiskBadge(QStyledItemDelegate):
         item = QStyleOptionViewItem(option)
         self.initStyleOption(item, index)
         label = item.text
-        if not label:
+        if label not in RISK_COLORS:
             super().paint(painter, option, index)
             return
         item.text = ""
         style = option.widget.style() if option.widget else QApplication.style()
         style.drawControl(QStyle.ControlElement.CE_ItemViewItem, item, painter, option.widget)
-        colors = {
-            RiskLevel.SAFE: ("#D9F5E8", "#146246"),
-            RiskLevel.CAUTION: ("#FBEACA", "#77490D"),
-            RiskLevel.CRITICAL: ("#FCE2E4", "#962E39"),
-        }
-        background, foreground = colors[label]
+        background, foreground = RISK_COLORS[label]
         badge = option.rect.adjusted(5, 4, -5, -4)
         badge.setWidth(min(badge.width(), option.fontMetrics.horizontalAdvance(label) + 16))
         painter.save()

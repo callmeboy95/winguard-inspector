@@ -12,12 +12,53 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 
+from src.core.scanner import scan
 from src.security import safety_engine
 from src.ui.dashboard import Dashboard
 from src.ui.theme import apply_theme
 
 
 class DesktopTests(unittest.TestCase):
+    def wait_for_scan(self, app, window) -> None:
+        deadline = time.monotonic() + 10
+        while window.job is not None and time.monotonic() < deadline:
+            time.sleep(0.015)
+            app.processEvents()
+        self.assertIsNone(window.job)
+
+    def test_drive_scan_defaults_to_inventory_and_keeps_move_disabled(self) -> None:
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1]) as name:
+            root = Path(name).resolve()
+            (root / "document.pdf.exe").write_bytes(b"non-executable fixture")
+            window = Dashboard(root.anchor)
+            self.addCleanup(window.close)
+            window.show()
+            with (
+                patch("src.ui.dashboard.scan", side_effect=lambda _path, **options: scan(root, **options)) as run_scan,
+                patch.object(safety_engine, "_process_uses", return_value={}),
+                patch("src.ui.dashboard.assess", wraps=safety_engine.assess) as run_assessment,
+            ):
+                window.scan_button.click()
+                self.wait_for_scan(app, window)
+            self.assertFalse(run_scan.call_args.kwargs.get("heuristics", True))
+            run_assessment.assert_not_called()
+            self.assertEqual(window.view.root.stats.file_count, 1)
+            self.assertEqual(window.progress.maximum(), 0)
+            self.assertEqual(window.model.index(0, 3).data(), "Belum dinilai")
+            self.assertFalse(window.recycle.isEnabled())
+            self.assertFalse(window.quarantine.isEnabled())
+            self.assertTrue(window.inspect_folder.isVisible())
+            self.assertFalse(window.filter.model().item(3).isEnabled())
+
+            with patch.object(safety_engine, "_process_uses", return_value={}):
+                window.inspect_folder.click()
+                self.wait_for_scan(app, window)
+            self.assertTrue(window.view.assessed)
+            self.assertTrue(window.filter.model().item(3).isEnabled())
+            self.assertIn("SHA-256", window.details.toPlainText())
+            window.close()
+
     def test_scan_filter_inspector_and_critical_action_state(self) -> None:
         app = QApplication.instance() or QApplication([])
         app.setStyle("Fusion")
@@ -40,11 +81,7 @@ class DesktopTests(unittest.TestCase):
             ):
                 window.scan_button.click()
                 self.assertTrue(window.progress.isVisible())
-                deadline = time.monotonic() + 10
-                while window.job is not None and time.monotonic() < deadline:
-                    time.sleep(0.015)
-                    app.processEvents()
-            self.assertIsNone(window.job)
+                self.wait_for_scan(app, window)
             index = window.model.index(0, 0)
             self.assertEqual(window.model.rowCount(index), 2)
             self.assertFalse(window.recycle.isEnabled())

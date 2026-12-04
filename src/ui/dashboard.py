@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -28,6 +29,7 @@ from src.ui.theme import RiskBadge, apply_theme
 
 class Job(QThread):
     progress = Signal(int, int)
+    phase = Signal(str)
     completed = Signal(object)
     failed = Signal(str)
 
@@ -103,6 +105,14 @@ class Dashboard(QMainWindow):
         self.browse = QPushButton("Pilih folder…")
         self.browse.clicked.connect(self._browse)
         location.addWidget(self.browse)
+        self.scan_mode = QComboBox()
+        self.scan_mode.setAccessibleName("Mode pemindaian")
+        self.scan_mode.addItems(("Otomatis (drive cepat)", "Inventaris cepat", "Pemeriksaan lengkap"))
+        self.scan_mode.setToolTip(
+            "Inventaris cepat menghitung ukuran, jumlah file, dan atribut. "
+            "Pemeriksaan lengkap juga membaca isi executable dan menilai risiko."
+        )
+        location.addWidget(self.scan_mode)
         self.scan_button = QPushButton("Pindai")
         self.scan_button.setObjectName("primary")
         self.scan_button.clicked.connect(self._scan)
@@ -174,6 +184,9 @@ class Dashboard(QMainWindow):
         self.details.setAccessibleName("Alasan risiko, proses aktif, atribut, dan hash")
         self.details.setReadOnly(True)
         detail.addWidget(self.details, 1)
+        self.inspect_folder = QPushButton("Periksa folder ini")
+        self.inspect_folder.clicked.connect(self._inspect_selected_folder)
+        detail.addWidget(self.inspect_folder)
         self.recycle = QPushButton("Pindahkan ke Recycle Bin")
         self.recycle.clicked.connect(lambda: self._confirm_move(False))
         detail.addWidget(self.recycle)
@@ -217,18 +230,32 @@ class Dashboard(QMainWindow):
         path = self.path_edit.text().strip().strip('"')
         if not path or self.job is not None:
             return
+        target = Path(os.path.abspath(os.path.expanduser(path)))
+        mode = self.scan_mode.currentIndex()
+        deep = mode == 2 or (mode == 0 and target.parent != target)
         self._set_view(None)
 
         def work(job: Job) -> ScanView:
-            result = scan(path, progress=job.report, cancelled=job.cancelled)
+            result = scan(target, heuristics=deep, progress=job.report, cancelled=job.cancelled)
             if job.cancelled.is_set():
                 raise InterruptedError("Pemindaian dibatalkan")
-            assessments = assess(result)
+            assessments = None
+            if deep:
+                job.phase.emit(f"Menilai risiko dan proses aktif pada {len(result.folders):,} folder…")
+                assessments = assess(result)
             if job.cancelled.is_set():
                 raise InterruptedError("Pemindaian dibatalkan")
             return ScanView(result, assessments)
 
-        self._start("scan", "Memindai folder…", work)
+        self._start("scan", "Memeriksa folder…" if deep else "Menginventarisasi folder…", work)
+
+    @Slot()
+    def _inspect_selected_folder(self) -> None:
+        node = self._selected()
+        if node is not None and self.job is None:
+            self.path_edit.setText(str(node.stats.path))
+            self.scan_mode.setCurrentIndex(2)
+            self._scan()
 
     def _start(self, kind: str, status: str, work: Callable[[Job], object]) -> None:
         if self.job is not None:
@@ -236,6 +263,7 @@ class Dashboard(QMainWindow):
         self.job_kind = kind
         self.job = Job(work, self)
         self.job.progress.connect(self._progress)
+        self.job.phase.connect(self.status.setText)
         self.job.completed.connect(self._completed)
         self.job.failed.connect(self._error)
         self.job.finished.connect(self._finished)
@@ -246,21 +274,25 @@ class Dashboard(QMainWindow):
         self.job.start()
 
     @Slot(int, int)
-    def _progress(self, done: int, total: int) -> None:
-        if not self.job.cancelled.is_set():
-            self.progress.setRange(0, total)
-            self.progress.setValue(done)
-            self.status.setText(f"Memindai {done:,} dari {total:,} folder yang ditemukan"
-                                if done < total else f"Menilai risiko {done:,} folder…")
+    def _progress(self, done: int, found: int) -> None:
+        if self.job is not None and not self.job.cancelled.is_set():
+            self.status.setText(f"{done:,} folder selesai · {found:,} ditemukan sejauh ini"
+                                if done < found else f"Menyusun hasil untuk {done:,} folder…")
 
     def _set_view(self, view: ScanView | None) -> None:
         self.view = view
+        show_analysis = view is None or view.assessed
+        for index in (1, 3):
+            self.filter.model().item(index).setEnabled(show_analysis)
+        if not show_analysis and self.filter.currentIndex() in (1, 3):
+            self.filter.setCurrentIndex(0)
         if not view:
             values = ("—", "—", "—")
         else:
             stats = view.root.stats
             values = (format_size(stats.size_bytes) + (" · parsial" if stats.incomplete else ""),
-                      f"{len(view.result.folders):,}", f"{len(view.result.findings):,}")
+                      f"{len(view.result.folders):,}",
+                      f"{len(view.result.findings):,}" if view.assessed else "Belum diperiksa")
         for widget, value in zip(self.metrics, values):
             widget.setText(value)
         self._filter_view()
@@ -285,11 +317,15 @@ class Dashboard(QMainWindow):
         node = index.internalPointer()
         stats, risk = node.stats, node.risk
         self.description.setText(str(stats.path))
-        lines = [f"{risk.level} · {risk.score}/100", f"{stats.subfolder_count:,} subfolder", "", "Alasan penilaian"]
-        lines.extend(f"• {reason}" for reason in risk.reasons)
-        if risk.processes:
-            lines.extend(("", "Proses aktif"))
-            lines.extend(f"• {process.name} (PID {process.pid})" for process in risk.processes)
+        lines = [f"{stats.subfolder_count:,} subfolder"]
+        if risk is None:
+            lines.extend(("", "Gunakan Periksa folder ini untuk menilai risiko dan melihat indikator file."))
+        else:
+            lines.extend((f"{risk.level} · {risk.score}/100", "", "Alasan penilaian"))
+            lines.extend(f"• {reason}" for reason in risk.reasons)
+            if risk.processes:
+                lines.extend(("", "Proses aktif"))
+                lines.extend(f"• {process.name} (PID {process.pid})" for process in risk.processes)
         report = self.view
         for title, collection, describe in (
             ("Indikator dan hash SHA-256", report.findings.get(stats.path, ()), self._describe_finding),
@@ -320,19 +356,23 @@ class Dashboard(QMainWindow):
     @Slot()
     def _refresh_controls(self) -> None:
         busy = self.job is not None
-        for widget in (self.drives, self.path_edit, self.browse, self.vault_button, self.startup_button):
+        for widget in (self.drives, self.path_edit, self.browse, self.scan_mode, self.vault_button, self.startup_button):
             widget.setEnabled(not busy)
         self.scan_button.setEnabled(not busy and bool(self.path_edit.text().strip()))
         self.cancel.setVisible(busy and self.job_kind == "scan")
         self.cancel.setEnabled(busy and not self.job.cancelled.is_set())
         node = self._selected()
-        allowed = not busy and node is not None and node.risk.level != RiskLevel.CRITICAL and not node.stats.incomplete
+        unassessed = node is not None and node.risk is None
+        self.inspect_folder.setVisible(unassessed)
+        self.inspect_folder.setEnabled(not busy)
+        allowed = (not busy and node is not None and node.risk is not None
+                   and node.risk.level != RiskLevel.CRITICAL and not node.stats.incomplete)
         for button in (self.recycle, self.quarantine):
             button.setEnabled(allowed)
 
     def _confirm_move(self, quarantine: bool) -> None:
         node = self._selected()
-        if self.job or not node or node.risk.level == RiskLevel.CRITICAL or node.stats.incomplete:
+        if self.job or not node or node.risk is None or node.risk.level == RiskLevel.CRITICAL or node.stats.incomplete:
             return
         stats = node.stats
         destination = "karantina" if quarantine else "Recycle Bin"
@@ -421,7 +461,8 @@ class Dashboard(QMainWindow):
         if self.job_kind == "scan":
             if not self.job.cancelled.is_set():
                 self._set_view(result)
-                self.status.setText(f"Pemindaian selesai · {len(result.result.issues):,} entri dilewati")
+                label = "Pemeriksaan lengkap selesai" if result.assessed else "Inventaris cepat selesai"
+                self.status.setText(f"{label} · {len(result.result.issues):,} entri dilewati")
         elif self.job_kind == "startup":
             self.status.setText("Inventaris Startup selesai.")
             self._show_startup(result)

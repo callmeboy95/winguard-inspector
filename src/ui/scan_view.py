@@ -23,15 +23,16 @@ COLUMNS = ("Folder", "Ukuran", "File", "Status risiko", "Skor", "Atribut", "Akse
 @dataclass(slots=True, eq=False)
 class FolderNode:
     stats: FolderStats
-    risk: Assessment
+    risk: Assessment | None
     parent: FolderNode | None = None
     children: list[list[FolderNode]] = field(default_factory=lambda: [[] for _ in FILTERS])
     rows: list[int] = field(default_factory=lambda: [0] * len(FILTERS))
 
 
 class ScanView:
-    def __init__(self, result: ScanResult, assessments: dict[Path, Assessment]) -> None:
+    def __init__(self, result: ScanResult, assessments: dict[Path, Assessment] | None) -> None:
         self.result = result
+        self.assessed = assessments is not None
         self.findings = defaultdict(list)
         self.attributes = defaultdict(list)
         self.issues = defaultdict(list)
@@ -46,12 +47,12 @@ class ScanView:
         children = defaultdict(list)
         matching = {}
         for path, stats in result.folders.items():
-            node = FolderNode(stats, assessments[path])
+            node = FolderNode(stats, assessments[path] if assessments is not None else None)
             attributed = any(
                 item.attributes & stat.FILE_ATTRIBUTE_HIDDEN for item in self.attributes.get(path, ())
             )
             included = [
-                True, node.risk.level == RiskLevel.SAFE,
+                True, node.risk is not None and node.risk.level == RiskLevel.SAFE,
                 bool(stats.attributes & stat.FILE_ATTRIBUTE_HIDDEN) or attributed,
                 bool(self.findings.get(path)), stats.size_bytes > 500 * 1024**2,
             ]
@@ -122,9 +123,9 @@ class FolderModel(QAbstractItemModel):
             case 2:
                 return f"{stats.file_count:,}"
             case 3:
-                return risk.level.value
+                return risk.level.value if risk else "Belum dinilai"
             case 4:
-                return risk.score
+                return risk.score if risk else "—"
             case 5:
                 return ", ".join(stats.attribute_labels) or "—"
             case 6:

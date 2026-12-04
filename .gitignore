@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+build/
+dist/
+*.spec
+quarantine_vault/
+quarantine_manifest.json
+*.log
+Thumbs.db
+Desktop.ini

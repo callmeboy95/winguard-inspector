@@ -1,0 +1,34 @@
+{
+  "windows_root": "%SystemRoot%",
+  "windows_temp": "%SystemRoot%/Temp",
+  "protected_paths": [
+    "%SystemRoot%/System32",
+    "%SystemRoot%/SysWOW64",
+    "%SystemRoot%/WinSxS",
+    "%ProgramFiles%",
+    "%ProgramFiles(x86)%",
+    "%ProgramW6432%",
+    "%ProgramData%/Microsoft"
+  ],
+  "protected_drive_directories": [
+    "Windows", "Boot", "Recovery", "System Volume Information",
+    "$Recycle.Bin", "Program Files", "Program Files (x86)", "ProgramData/Microsoft"
+  ],
+  "junk_paths": [
+    "%LOCALAPPDATA%/Temp",
+    "%LOCALAPPDATA%/CrashDumps",
+    "%LOCALAPPDATA%/Google/Chrome/User Data/Default/Cache",
+    "%LOCALAPPDATA%/Microsoft/Edge/User Data/Default/Cache"
+  ],
+  "user_paths": [
+    "%USERPROFILE%/Desktop",
+    "%USERPROFILE%/Documents",
+    "%USERPROFILE%/Downloads",
+    "%OneDrive%/Desktop",
+    "%OneDrive%/Documents",
+    "%OneDrive%/Downloads"
+  ],
+  "app_data_paths": ["%APPDATA%", "%LOCALAPPDATA%", "%ProgramData%"],
+  "leftover_patterns": ["*.old", "*.bak", "*.backup", "*.uninstalled"],
+  "developer_directory_names": ["node_modules", ".venv", ".gradle"]
+}

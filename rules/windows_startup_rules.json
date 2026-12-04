@@ -1,0 +1,43 @@
+{
+  "microsoft_publishers": ["Microsoft Windows", "Microsoft Corporation", "Microsoft Windows Publisher"],
+  "protected_services": [
+    "BFE", "CryptSvc", "DcomLaunch", "Dhcp", "Dnscache", "EventLog", "gpsvc", "LanmanWorkstation",
+    "mpssvc", "PlugPlay", "RpcEptMapper", "RpcSs", "SamSs", "Schedule", "SecurityHealthService",
+    "Sense", "TrustedInstaller", "WinDefend", "WdNisSvc", "wscsvc", "wuauserv"
+  ],
+  "hardware": {
+    "Intel Corporation": "Grafis, jaringan, atau komponen chipset Intel.",
+    "Advanced Micro Devices, Inc.": "Grafis atau komponen chipset AMD.",
+    "NVIDIA Corporation": "Grafis, pengaturan tampilan, atau fitur NVIDIA.",
+    "Realtek Semiconductor Corp.": "Audio atau konektivitas jaringan Realtek.",
+    "Synaptics Incorporated": "Touchpad, gestur, atau perangkat input Synaptics.",
+    "Logitech Inc": "Perangkat input dan profil Logitech."
+  },
+  "daily_apps": {
+    "spotify.exe": ["Spotify AB"],
+    "discord.exe": ["Discord Inc."],
+    "steam.exe": ["Valve Corp.", "Valve Corporation"],
+    "onedrive.exe": ["Microsoft Corporation"],
+    "ms-teams.exe": ["Microsoft Corporation"],
+    "teams.exe": ["Microsoft Corporation"],
+    "adobeupdater.exe": ["Adobe Inc.", "Adobe Systems Incorporated"]
+  },
+  "optional_services": {
+    "Steam Client Service": ["steamservice.exe", "Valve Corp.", "Valve Corporation"],
+    "AdobeARMservice": ["armsvc.exe", "Adobe Inc.", "Adobe Systems Incorporated"]
+  },
+  "explain": {
+    "rtkauduservice64.exe": "Layanan Realtek yang membantu mengelola perangkat audio dan pengaturan suara.",
+    "igfxem.exe": "Komponen Intel yang menerapkan pengaturan layar. Sebagian fitur tampilan bisa terpengaruh.",
+    "securityhealthsystray.exe": "Ikon dan notifikasi Keamanan Windows di area system tray.",
+    "onedrive.exe": "Menjalankan sinkronisasi OneDrive. Sinkronisasi otomatis menunggu sampai aplikasi dibuka.",
+    "spotify.exe": "Membuka Spotify saat masuk ke Windows. Spotify masih bisa dibuka secara manual.",
+    "discord.exe": "Membuka Discord saat masuk ke Windows. Discord masih bisa dibuka secara manual.",
+    "steam.exe": "Membuka Steam saat masuk ke Windows. Steam masih bisa dibuka secara manual.",
+    "teams.exe": "Membuka Teams saat masuk. Status dan notifikasi baru muncul setelah Teams dijalankan.",
+    "ms-teams.exe": "Membuka Teams saat masuk. Status dan notifikasi baru muncul setelah Teams dijalankan.",
+    "adobeupdater.exe": "Memeriksa pembaruan aplikasi Adobe di latar belakang.",
+    "steamservice.exe": "Membantu pemasangan dan pemeliharaan Steam. Windows dapat memulainya saat dibutuhkan.",
+    "armsvc.exe": "Membantu pembaruan Adobe Acrobat. Mengubahnya ke Manual dapat menunda pembaruan otomatis."
+  }
+}

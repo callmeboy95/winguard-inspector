@@ -13,7 +13,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 
 from src.core.scanner import scan
+from src.core.startup_scanner import StartupEntry, StartupSource
 from src.security import safety_engine
+from src.security.startup_auditor import StartupAssessment, StartupRisk
 from src.ui.dashboard import Dashboard
 from src.ui.theme import apply_theme
 
@@ -99,3 +101,30 @@ class DesktopTests(unittest.TestCase):
             window.theme.click()
             self.assertEqual(window.theme.text(), "Tema gelap")
             window.close()
+
+    def test_startup_sidebar_filters_and_protects_critical_entries(self) -> None:
+        app = QApplication.instance() or QApplication([])
+        window = Dashboard()
+        self.addCleanup(window.close)
+        window.show()
+        window.select_page(1)
+        self.assertEqual(window.pages.currentWidget(), window.startup.audit_page)
+        core = StartupAssessment(
+            StartupEntry(StartupSource.SERVICE, "Critical fixture", "RpcSs", (), machine=True),
+            StartupRisk.CRITICAL, "Windows fixture", ("Protected",), (),
+        )
+        suspicious = StartupAssessment(
+            StartupEntry(StartupSource.REGISTRY, "Suspicious fixture", r"HKCU\Run", ()),
+            StartupRisk.SUSPICIOUS, "Review fixture", ("Check command",), (),
+        )
+        window.startup._audit_complete(((core, suspicious), ()))
+        app.processEvents()
+        self.assertEqual(window.startup.table.rowCount(), 2)
+        self.assertFalse(window.startup.disable_button.isEnabled())
+        window.startup.filter.setCurrentIndex(2)
+        self.assertEqual(window.startup.table.rowCount(), 1)
+        self.assertEqual(window.startup.table.item(0, 0).text(), "Suspicious fixture")
+        self.assertTrue(window.startup.disable_button.isEnabled())
+        window.select_page(0)
+        self.assertEqual(window.pages.currentIndex(), 0)
+        window.close()

@@ -1,6 +1,10 @@
 # WinGuard Inspector
 
-WinGuard Inspector adalah aplikasi desktop dan CLI untuk memeriksa pemakaian disk, file tersembunyi, serta risiko penghapusan folder di Windows. Pemindaian berjalan lokal. Dari aplikasi desktop, pengguna bisa memindahkan folder yang lolos pemeriksaan ke Recycle Bin atau karantina terenkripsi.
+WinGuard Inspector adalah aplikasi portabel untuk memeriksa penggunaan disk, file tersembunyi, dan program yang berjalan otomatis di Windows. Aplikasi membantu menilai risiko sebelum memindahkan folder atau mengubah konfigurasi startup. Pemindaian berjalan lokal.
+
+**[Unduh v1.1.0 untuk Windows x64](https://github.com/callmeboy95/winguard-inspector/releases/download/v1.1.0/WinGuard-Inspector.exe)** · [Catatan rilis dan checksum](https://github.com/callmeboy95/winguard-inspector/releases/tag/v1.1.0)
+
+Buka `WinGuard-Inspector.exe` untuk langsung menjalankan aplikasi. Versi portabel sudah menyertakan runtime Python.
 
 ## Instalasi dan pemindaian
 
